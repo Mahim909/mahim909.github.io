@@ -489,29 +489,6 @@
                 <div id="offerwall-offers-preview" class="space-y-2 hidden"></div>
             </div>
 
-            <!-- Offerzono Offer Wall Card (Embedded Iframe) -->
-            <div class="glass-card-glow rounded-2xl p-4 border border-indigo-400/35 space-y-3">
-                <div class="flex items-center justify-between gap-2">
-                    <div class="flex items-center gap-2.5 min-w-0">
-                        <div class="w-10 h-10 rounded-xl bg-indigo-500/20 border border-indigo-400/35 flex items-center justify-center text-indigo-300 text-lg shrink-0">
-                            <i class="fa-solid fa-gem"></i>
-                        </div>
-                        <div class="min-w-0">
-                            <h3 class="text-sm font-bold text-white truncate">Offerzono Offer Wall</h3>
-                            <p class="text-[11px] text-slate-400 truncate">Surveys & App Tasks • User: <span id="offerzono-uid-label" class="text-indigo-300 font-mono">---</span></p>
-                        </div>
-                    </div>
-                    <button type="button" id="toggle-offerzono-btn" onclick="toggleOfferzonoWall()" class="px-3.5 py-2 rounded-xl bg-gradient-to-r from-indigo-400 to-sky-400 text-slate-950 font-bold text-xs shadow-lg active:scale-95 transition shrink-0 flex items-center gap-1.5">
-                        <i class="fa-solid fa-chevron-down" id="offerzono-chevron"></i>
-                        <span id="offerzono-btn-text">Hide Wall</span>
-                    </button>
-                </div>
-
-                <div id="offerzono-iframe-container" class="w-full overflow-hidden rounded-xl border border-white/10 bg-slate-950/80">
-                    <iframe id="offerzono-offerwall-iframe" src="" style="width:100%;height:1100px;border:0;border-radius:12px" scrolling="yes" frameborder="0" loading="lazy" allow="clipboard-write"></iframe>
-                </div>
-            </div>
-
             <!-- Auto-Rotating 24H Daily Secret Code -->
             <div class="glass-card-glow rounded-2xl p-4">
                 <div class="flex items-center justify-between mb-2">
@@ -838,7 +815,6 @@
         const GIGA_PROJECT_ID = '9145';
         const PUBSCALE_APP_ID = '59159083';
         const PUBSCALE_WORKER_URL = 'https://pubscale-callback.fmd006709.workers.dev/';
-        const OFFERZONO_WALL_ID = 'cce7b5e17960aff4d7481f9f398098a8';
 
         // Adsgram Block IDs
         const ADSGRAM_REWARD_BLOCK_ID = '61343';
@@ -1278,47 +1254,15 @@
             triggerClaimInterstitial(900);
         }
 
-        // Offerwall Unique User ID Helper
+        // PubScale Offerwall & S2S Worker Sync Helpers (App ID: 59159083)
         function getPubscaleUniqueUserId() {
             if (tgUser && tgUser.id) return String(tgUser.id);
             return String(currentDeviceId || 'guest_node');
         }
 
         function updatePubscaleUidLabel() {
-            const uid = getPubscaleUniqueUserId();
             const label = document.getElementById('pubscale-uid-label');
-            if (label) label.textContent = uid;
-
-            const offerzonoLabel = document.getElementById('offerzono-uid-label');
-            if (offerzonoLabel) offerzonoLabel.textContent = uid;
-
-            const offerzonoIframe = document.getElementById('offerzono-offerwall-iframe');
-            if (offerzonoIframe) {
-                const targetUrl = `https://offerzono.com/offerwall/${OFFERZONO_WALL_ID}/${encodeURIComponent(uid)}`;
-                if (offerzonoIframe.getAttribute('src') !== targetUrl) {
-                    offerzonoIframe.src = targetUrl;
-                }
-            }
-        }
-
-        function toggleOfferzonoWall() {
-            triggerHaptic('light');
-            const container = document.getElementById('offerzono-iframe-container');
-            const btnText = document.getElementById('offerzono-btn-text');
-            const chevron = document.getElementById('offerzono-chevron');
-            if (!container) return;
-
-            const isHidden = container.classList.contains('hidden');
-            if (isHidden) {
-                updatePubscaleUidLabel();
-                container.classList.remove('hidden');
-                if (btnText) btnText.textContent = 'Hide Wall';
-                if (chevron) chevron.className = 'fa-solid fa-chevron-up';
-            } else {
-                container.classList.add('hidden');
-                if (btnText) btnText.textContent = 'Open Wall';
-                if (chevron) chevron.className = 'fa-solid fa-chevron-down';
-            }
+            if (label) label.textContent = getPubscaleUniqueUserId();
         }
 
         async function syncPubscaleCallbackPoints(showFeedback = false) {
