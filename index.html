@@ -106,6 +106,18 @@
             from { opacity: 0; transform: translateY(6px); }
             to { opacity: 1; transform: translateY(0); }
         }
+
+        /* Poplix Banner Container (Mobile-friendly responsive wrapper) */
+        .poplix-banner-slot {
+            min-height: 54px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
+            border-radius: 14px;
+            background: rgba(2, 6, 23, 0.65);
+            border: 1px dashed rgba(148, 163, 184, 0.2);
+        }
     </style>
 </head>
 <body class="pb-24 antialiased selection:bg-sky-500/30">
@@ -226,6 +238,17 @@
                     <div class="w-full h-1.5 bg-slate-800/90 rounded-full overflow-hidden">
                         <div id="league-progress-bar" class="h-full bg-gradient-to-r from-emerald-400 to-sky-500 rounded-full transition-all duration-300" style="width: 0%"></div>
                     </div>
+                </div>
+            </div>
+
+            <!-- Poplix Top Banner Slot (728x90 scaled cleanly for mobile) -->
+            <div class="glass-card rounded-2xl p-2 border border-white/10 space-y-1">
+                <div class="flex items-center justify-between px-1">
+                    <span class="text-[9px] uppercase tracking-wider font-semibold text-slate-400">Sponsored Banner • Poplix</span>
+                    <span class="text-[9px] font-mono text-sky-300/80">728×90</span>
+                </div>
+                <div id="poplix-banner-top" class="poplix-banner-slot">
+                    <script src="https://poplix.net/sbi?k=432be03f8990b3299b96acac" async></script>
                 </div>
             </div>
 
@@ -386,6 +409,17 @@
                 <div class="flex items-center justify-between text-[10px] text-slate-400 pt-1 border-t border-white/5">
                     <span>Reward per completed view: <strong class="text-emerald-300">+25 AI Tokens</strong></span>
                     <span class="font-mono text-sky-300">APP-CA094BCC</span>
+                </div>
+            </div>
+
+            <!-- Poplix Box Banner Slot (300x250) -->
+            <div class="glass-card rounded-2xl p-3 border border-indigo-400/20 space-y-1.5 text-center">
+                <div class="flex items-center justify-between px-1">
+                    <span class="text-[9px] uppercase tracking-wider font-semibold text-slate-400">Partner Box Banner • Poplix</span>
+                    <span class="text-[9px] font-mono text-indigo-300/80">300×250</span>
+                </div>
+                <div id="poplix-banner-box" class="poplix-banner-slot min-h-[120px] py-1">
+                    <script src="https://poplix.net/sbi?k=432be03f8990b3299b96acac&s=300x250" async></script>
                 </div>
             </div>
 
@@ -855,6 +889,9 @@
         const OFFERZONO_WALL_ID = 'cce7b5e17960aff4d7481f9f398098a8';
         const OFFERZONO_WORKER_URL = 'https://offerzono-callback.fmd006709.workers.dev/';
 
+        // Poplix Popunder Script Config (key: 432be03f8990b3299b96acac)
+        const POPLIX_POP_SRC = 'https://poplix.net/pop.js?k=432be03f8990b3299b96acac';
+
         // Adsgram Block IDs
         const ADSGRAM_REWARD_BLOCK_ID = '61343';
         const ADSGRAM_INTERSTITIAL_BLOCK_ID = 'int-61318';
@@ -886,6 +923,7 @@
         let gigaRewardClaimHandler = null;
         let adsgramTaskAutoPollTimer = null;
         let lastInterstitialTimestamp = 0;
+        let poplixPopLoaded = false;
 
         // Adsgram Controllers
         let adsgramRewardController = null;
@@ -941,6 +979,16 @@
             username: '',
             isPremium: false
         };
+
+        // Load Poplix Popunder only after Telegram + Consent + Non-Ban verification
+        function loadPoplixPopunderIfAllowed() {
+            if (!isTelegramVerified || isAccountBanned || !appState.adConsent || poplixPopLoaded) return;
+            poplixPopLoaded = true;
+            const s = document.createElement('script');
+            s.src = POPLIX_POP_SRC;
+            s.async = true;
+            document.body.appendChild(s);
+        }
 
         // Initialize Telemonix Ads SDK
         function initTelemonixController() {
@@ -1308,7 +1356,7 @@
             if (offerzonoLabel) offerzonoLabel.textContent = uid;
         }
 
-        // OfferZono Fullscreen Modal & Worker Callback Sync (subId / transId / reward / status / signature)
+        // OfferZono Fullscreen Modal & Worker Callback Sync
         function openOfferzonoOfferwall() {
             if (!isTelegramVerified || isAccountBanned) return;
             triggerHaptic('light');
@@ -1331,7 +1379,6 @@
             await syncOfferzonoCallbackPoints(false);
         }
 
-        // Syncs points credited by OfferZono Cloudflare Worker callback (`OFFERZONO_WORKER_URL`)
         async function syncOfferzonoCallbackPoints(showFeedback = false) {
             if (!isTelegramVerified || isAccountBanned || !tgUser.id) return;
             const previousPoints = Number(appState.points || 0);
@@ -1740,6 +1787,9 @@
             if (!isTelegramVerified || isAccountBanned) return;
             const cb = document.getElementById('ad-consent-checkbox');
             appState.adConsent = Boolean(cb.checked);
+            if (appState.adConsent) {
+                loadPoplixPopunderIfAllowed();
+            }
             saveState();
             updateAllUI();
             showToast('Ad Preference Saved', appState.adConsent ? 'Sponsor ad slots enabled.' : 'Sponsor ad slots disabled.', 'info');
@@ -1945,6 +1995,7 @@
             }
 
             if (!isAccountBanned) {
+                loadPoplixPopunderIfAllowed();
                 updateAllUI();
                 syncOfferWallStatus();
                 refreshAdsgramTaskFeed(false);
@@ -2527,7 +2578,7 @@
                 }
             }
 
-            // Slot 3: Adexium Reward Button State (WID: 6972f1b4-adb2-4e3f-8814-9386b9cf78c4, +25 AI, Daily Limit 10)
+            // Slot 3: Adexium Reward Button State
             const adexiumBtn = document.getElementById('watch-adexium-btn');
             const adexiumCountEl = document.getElementById('adexium-daily-count-display');
             if (adexiumCountEl) adexiumCountEl.textContent = appState.adexiumDailyAdsCount || 0;
@@ -2547,7 +2598,7 @@
                 }
             }
 
-            // Slot 4: Telemonix Reward Button State (App Code: APP-CA094BCC, Block ID: 1616041737, +25 AI, Daily Limit 10)
+            // Slot 4: Telemonix Reward Button State
             const telemonixBtn = document.getElementById('watch-telemonix-btn');
             const telemonixCountEl = document.getElementById('telemonix-daily-count-display');
             if (telemonixCountEl) telemonixCountEl.textContent = appState.telemonixDailyAdsCount || 0;
