@@ -120,6 +120,17 @@
         </iframe>
     </div>
 
+    <!-- OfferZono Fullscreen Offerwall Modal -->
+    <div id="offerzono-offerwall-overlay" class="fixed inset-0 z-[999999] hidden bg-[#060a14]">
+        <button type="button" onclick="closeOfferzonoOfferwall()" class="fixed top-3 right-3 z-[1000000] px-3.5 py-2 rounded-xl bg-slate-900/95 text-white border border-indigo-400/40 text-xs font-bold shadow-2xl flex items-center gap-1.5 active:scale-95 transition">
+            <i class="fa-solid fa-xmark text-rose-400"></i>
+            <span>Close</span>
+        </button>
+        <iframe id="offerzono-offerwall-iframe" src=""
+            style="position:fixed; top:0px; left:0px; bottom:0px; right:0px; width:100%; height:100%; border:none; margin:0; padding:0; overflow:hidden; z-index:999999;">
+        </iframe>
+    </div>
+
     <!-- Guard / Ban Lock Screen (Shown if opened outside Telegram or permanently banned) -->
     <div id="access-guard-screen" class="fixed inset-0 z-[100] hidden items-center justify-center p-5 bg-[#060a14]/98 backdrop-blur-xl">
         <div class="glass-card-glow max-w-sm w-full rounded-3xl p-6 text-center space-y-4 border border-rose-500/40">
@@ -489,6 +500,31 @@
                 <div id="offerwall-offers-preview" class="space-y-2 hidden"></div>
             </div>
 
+            <!-- OfferZono Offer Wall Card (Fullscreen Modal + S2S Postback Sync) -->
+            <div class="glass-card-glow rounded-2xl p-4 border border-indigo-400/35 space-y-3">
+                <div class="flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-2.5 min-w-0">
+                        <div class="w-10 h-10 rounded-xl bg-indigo-500/20 border border-indigo-400/35 flex items-center justify-center text-indigo-300 text-lg shrink-0">
+                            <i class="fa-solid fa-gem"></i>
+                        </div>
+                        <div class="min-w-0">
+                            <h3 class="text-sm font-bold text-white truncate">OfferZono Offer Wall</h3>
+                            <p class="text-[11px] text-slate-400 truncate">PTC, Surveys & Tasks • subId: <span id="offerzono-uid-label" class="text-indigo-300 font-mono">---</span></p>
+                        </div>
+                    </div>
+                    <button type="button" onclick="openOfferzonoOfferwall()" class="px-3.5 py-2 rounded-xl bg-gradient-to-r from-indigo-400 to-sky-400 text-slate-950 font-bold text-xs shadow-lg active:scale-95 transition shrink-0 flex items-center gap-1.5">
+                        <i class="fa-solid fa-up-right-from-square"></i>
+                        <span>Open Wall</span>
+                    </button>
+                </div>
+                <div class="flex items-center justify-between bg-slate-950/70 px-3 py-2 rounded-xl border border-white/5 text-[10px] text-slate-400">
+                    <span>S2S Postback (<strong class="text-indigo-300">subId / reward</strong>)</span>
+                    <button type="button" onclick="syncOfferzonoCallbackPoints(true)" class="font-mono text-sky-300 hover:underline">
+                        <i class="fa-solid fa-rotate-right mr-1"></i>Sync S2S Reward
+                    </button>
+                </div>
+            </div>
+
             <!-- Auto-Rotating 24H Daily Secret Code -->
             <div class="glass-card-glow rounded-2xl p-4">
                 <div class="flex items-center justify-between mb-2">
@@ -815,6 +851,8 @@
         const GIGA_PROJECT_ID = '9145';
         const PUBSCALE_APP_ID = '59159083';
         const PUBSCALE_WORKER_URL = 'https://pubscale-callback.fmd006709.workers.dev/';
+        const OFFERZONO_WALL_ID = 'cce7b5e17960aff4d7481f9f398098a8';
+        const OFFERZONO_WORKER_URL = 'https://offerzono-callback.fmd006709.workers.dev/';
 
         // Adsgram Block IDs
         const ADSGRAM_REWARD_BLOCK_ID = '61343';
@@ -1254,15 +1292,70 @@
             triggerClaimInterstitial(900);
         }
 
-        // PubScale Offerwall & S2S Worker Sync Helpers (App ID: 59159083)
+        // Offerwall Unique User ID Helper
         function getPubscaleUniqueUserId() {
             if (tgUser && tgUser.id) return String(tgUser.id);
             return String(currentDeviceId || 'guest_node');
         }
 
         function updatePubscaleUidLabel() {
+            const uid = getPubscaleUniqueUserId();
             const label = document.getElementById('pubscale-uid-label');
-            if (label) label.textContent = getPubscaleUniqueUserId();
+            if (label) label.textContent = uid;
+
+            const offerzonoLabel = document.getElementById('offerzono-uid-label');
+            if (offerzonoLabel) offerzonoLabel.textContent = uid;
+        }
+
+        // OfferZono Fullscreen Modal & Postback Balance Sync (subId / transId / reward / status)
+        function openOfferzonoOfferwall() {
+            if (!isTelegramVerified || isAccountBanned) return;
+            triggerHaptic('light');
+            const uid = encodeURIComponent(getPubscaleUniqueUserId());
+            const offerzonoUrl = `https://offerzono.com/offerwall/${OFFERZONO_WALL_ID}/${uid}`;
+            const overlay = document.getElementById('offerzono-offerwall-overlay');
+            const iframe = document.getElementById('offerzono-offerwall-iframe');
+            if (iframe && overlay) {
+                iframe.src = offerzonoUrl;
+                overlay.classList.remove('hidden');
+            }
+        }
+
+        async function closeOfferzonoOfferwall() {
+            triggerHaptic('light');
+            const overlay = document.getElementById('offerzono-offerwall-overlay');
+            const iframe = document.getElementById('offerzono-offerwall-iframe');
+            if (overlay) overlay.classList.add('hidden');
+            if (iframe) iframe.src = '';
+            await syncOfferzonoCallbackPoints(false);
+        }
+
+        async function syncOfferzonoCallbackPoints(showFeedback = false) {
+            if (!isTelegramVerified || isAccountBanned || !tgUser.id) return;
+            const previousPoints = Number(appState.points || 0);
+            try {
+                const res = await fetch(`${FIREBASE_DB_URL}/users/${tgUser.id}.json`);
+                const remoteData = await res.json();
+                if (remoteData && typeof remoteData === 'object') {
+                    const remotePoints = Number(remoteData.points || 0);
+                    appState = { ...appState, ...remoteData, points: remotePoints };
+                    updateAllUI();
+                    if (remotePoints > previousPoints) {
+                        const diff = Math.floor(remotePoints - previousPoints);
+                        triggerHaptic('success');
+                        showToast('OfferZono Reward Synced!', `+${diff} AI tokens credited via postback.`, 'success');
+                    } else if (showFeedback) {
+                        showToast('OfferZono Synced', 'Balance is up to date.', 'info');
+                    }
+                } else if (showFeedback) {
+                    showToast('OfferZono Synced', 'No new postback reward found yet.', 'info');
+                }
+            } catch (err) {
+                console.warn('OfferZono postback sync error:', err);
+                if (showFeedback) {
+                    showToast('Sync Failed', 'Could not sync OfferZono reward right now.', 'error');
+                }
+            }
         }
 
         async function syncPubscaleCallbackPoints(showFeedback = false) {
@@ -2915,6 +3008,7 @@
             if (tabName === 'tasks') {
                 updatePubscaleUidLabel();
                 syncPubscaleCallbackPoints(false);
+                syncOfferzonoCallbackPoints(false);
                 syncOfferWallStatus();
                 refreshAdsgramTaskFeed(false);
             }
