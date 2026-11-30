@@ -995,7 +995,7 @@
                     appState.points += TELEMONIX_REWARD;
                     triggerHaptic('success');
                     showToast('Telemonix Reward!', `+${TELEMONIX_REWARD} AI tokens added (${appState.telemonixDailyAdsCount}/${DAILY_AD_LIMIT} today).`, 'success');
-                    saveState();
+                    await saveState();
                     updateAllUI();
                 } else if (result && result.noAds) {
                     triggerHaptic('warning');
@@ -1046,7 +1046,7 @@
                         }
                     });
 
-                    const grantAdexiumReward = () => {
+                    const grantAdexiumReward = async () => {
                         if (!pendingAdexiumReward) return;
                         pendingAdexiumReward = false;
                         isAdPlaying = false;
@@ -1059,7 +1059,7 @@
 
                         triggerHaptic('success');
                         showToast('Adexium Reward!', `+${ADEXIUM_REWARD} AI tokens added (${appState.adexiumDailyAdsCount}/${DAILY_AD_LIMIT} today).`, 'success');
-                        saveState();
+                        await saveState();
                         updateAllUI();
                     };
 
@@ -1193,7 +1193,7 @@
             triggerHaptic('light');
             isAdPlaying = true;
             adsgramRewardController.show()
-                .then(() => {
+                .then(async () => {
                     isAdPlaying = false;
                     syncDailyAdCounter();
                     appState.adsgramDailyAdsCount += 1;
@@ -1201,7 +1201,7 @@
                     appState.points += AD_BOOST_REWARD;
                     triggerHaptic('success');
                     showToast('Adsgram Reward!', `+${AD_BOOST_REWARD} AI tokens added (${appState.adsgramDailyAdsCount}/${DAILY_AD_LIMIT} today).`, 'success');
-                    saveState();
+                    await saveState();
                     updateAllUI();
                 })
                 .catch((err) => {
@@ -1307,7 +1307,7 @@
             if (offerzonoLabel) offerzonoLabel.textContent = uid;
         }
 
-        // OfferZono Fullscreen Modal & Postback Balance Sync (subId / transId / reward / status)
+        // OfferZono Fullscreen Modal & Worker Callback Sync (subId / transId / reward / status / signature)
         function openOfferzonoOfferwall() {
             if (!isTelegramVerified || isAccountBanned) return;
             triggerHaptic('light');
@@ -1330,20 +1330,31 @@
             await syncOfferzonoCallbackPoints(false);
         }
 
+        // Syncs points credited by OfferZono Cloudflare Worker callback (`OFFERZONO_WORKER_URL`)
         async function syncOfferzonoCallbackPoints(showFeedback = false) {
             if (!isTelegramVerified || isAccountBanned || !tgUser.id) return;
             const previousPoints = Number(appState.points || 0);
             try {
+                // Ping worker health/callback endpoint cleanly without throwing if GET health check is hit
+                await fetch(OFFERZONO_WORKER_URL, { method: 'GET' }).catch(() => {});
+
                 const res = await fetch(`${FIREBASE_DB_URL}/users/${tgUser.id}.json`);
                 const remoteData = await res.json();
                 if (remoteData && typeof remoteData === 'object') {
                     const remotePoints = Number(remoteData.points || 0);
-                    appState = { ...appState, ...remoteData, points: remotePoints };
+                    appState = {
+                        ...appState,
+                        ...remoteData,
+                        points: Math.max(previousPoints, remotePoints)
+                    };
+                    if (remotePoints > previousPoints) {
+                        await saveUserDataToFirebase();
+                    }
                     updateAllUI();
                     if (remotePoints > previousPoints) {
                         const diff = Math.floor(remotePoints - previousPoints);
                         triggerHaptic('success');
-                        showToast('OfferZono Reward Synced!', `+${diff} AI tokens credited via postback.`, 'success');
+                        showToast('OfferZono Callback Synced!', `+${diff} AI tokens credited via postback.`, 'success');
                     } else if (showFeedback) {
                         showToast('OfferZono Synced', 'Balance is up to date.', 'info');
                     }
@@ -1366,7 +1377,11 @@
                 const remoteData = await res.json();
                 if (remoteData && typeof remoteData === 'object') {
                     const remotePoints = Number(remoteData.points || 0);
-                    appState = { ...appState, ...remoteData, points: remotePoints };
+                    appState = {
+                        ...appState,
+                        ...remoteData,
+                        points: Math.max(previousPoints, remotePoints)
+                    };
                     updateAllUI();
                     if (remotePoints > previousPoints) {
                         const diff = Math.floor(remotePoints - previousPoints);
@@ -1574,6 +1589,12 @@
             const rewardsBtn = document.getElementById('rewards-button');
             if (rewardsBtn) {
                 rewardsBtn.addEventListener('click', openOfferWall);
+            }
+        });
+
+        document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'visible' && isTelegramVerified && !isAccountBanned) {
+                syncOfferzonoCallbackPoints(false);
             }
         });
 
@@ -1978,10 +1999,19 @@
         async function saveUserDataToFirebase() {
             if (!tgUser.id) return;
             try {
+                // Preserve any points credited directly by OfferZono/S2S worker callback in Firebase
+                const latestRes = await fetch(`${FIREBASE_DB_URL}/users/${tgUser.id}/points.json`);
+                const latestPoints = Number(await latestRes.json());
+                const payload = { ...appState };
+                if (Number.isFinite(latestPoints) && latestPoints > Number(payload.points || 0)) {
+                    payload.points = latestPoints;
+                    appState.points = latestPoints;
+                }
+
                 await fetch(`${FIREBASE_DB_URL}/users/${tgUser.id}.json`, {
                     method: 'PUT',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(appState)
+                    body: JSON.stringify(payload)
                 });
             } catch (e) {
                 console.error('Firebase save error:', e);
@@ -2093,12 +2123,12 @@
 
             isAdPlaying = true;
             window.showadsbitvex()
-                .then(() => {
+                .then(async () => {
                     isAdPlaying = false;
                     syncDailyAdCounter();
                     appState.adsWatchedTotal += 1;
                     appState.dailyAdsCount += 1;
-                    saveState();
+                    await saveState();
                     if (typeof onComplete === 'function') {
                         onComplete();
                     }
@@ -2429,7 +2459,6 @@
             } catch (e) {}
         }
 
-        // Lowered rank thresholds so users rank up easily
         function getLeagueInfo(points) {
             if (points >= 2000) return { name: 'Diamond', next: 5000, prev: 2000, iconColor: 'text-sky-400' };
             if (points >= 750) return { name: 'Gold', next: 2000, prev: 750, iconColor: 'text-amber-400' };
@@ -2585,11 +2614,11 @@
                 return;
             }
             triggerHaptic('light');
-            playSponsorAd('Bonus Ad Playing...', () => {
+            playSponsorAd('Bonus Ad Playing...', async () => {
                 appState.points += AD_BOOST_REWARD;
                 triggerHaptic('success');
                 showToast('Ad Completed!', `+${AD_BOOST_REWARD} AI tokens added (${appState.dailyAdsCount}/${DAILY_AD_LIMIT} today).`, 'success');
-                saveState();
+                await saveState();
                 updateAllUI();
             }, () => {
                 showToast('Ad Skipped', 'Watch the full ad to receive the boost.', 'error');
