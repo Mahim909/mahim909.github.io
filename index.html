@@ -1335,7 +1335,6 @@
             if (!isTelegramVerified || isAccountBanned || !tgUser.id) return;
             const previousPoints = Number(appState.points || 0);
             try {
-                // Ping worker health/callback endpoint cleanly without throwing if GET health check is hit
                 await fetch(OFFERZONO_WORKER_URL, { method: 'GET' }).catch(() => {});
 
                 const res = await fetch(`${FIREBASE_DB_URL}/users/${tgUser.id}.json`);
@@ -1999,7 +1998,6 @@
         async function saveUserDataToFirebase() {
             if (!tgUser.id) return;
             try {
-                // Preserve any points credited directly by OfferZono/S2S worker callback in Firebase
                 const latestRes = await fetch(`${FIREBASE_DB_URL}/users/${tgUser.id}/points.json`);
                 const latestPoints = Number(await latestRes.json());
                 const payload = { ...appState };
@@ -2085,7 +2083,7 @@
         let currentQuiz = { num1: 12, num2: 15, op: '+', answer: 27, options: [27, 20, 35, 24] };
 
         const TASKS_DATA = [
-            { id: 'tg_channel', title: 'AdPulse Official Channel', reward: 100, icon: 'fa-brands fa-telegram', color: 'text-sky-400', bg: 'bg-sky-500/15', url: 'https://t.me/adpulsepayoutproof' }
+            { id: 'tg_channel', title: 'AdPulse Official Channel', reward: 100, icon: 'fa-brands fa-telegram', color: 'text-sky-400', bg: 'bg-sky-500/15', url: 'https://t.me/adpuiserewards' }
         ];
 
         const DAILY_REWARDS = [5, 5, 5, 5, 5, 5, 15];
