@@ -90,9 +90,35 @@
             0% { transform: rotate(0deg); }
             100% { transform: rotate(360deg); }
         }
+        @keyframes spinReverse {
+            0% { transform: rotate(360deg); }
+            100% { transform: rotate(0deg); }
+        }
         @keyframes nodePulse {
             0%, 100% { box-shadow: 0 0 25px rgba(16, 185, 129, 0.25), 0 0 50px rgba(56, 189, 248, 0.18); }
             50% { box-shadow: 0 0 40px rgba(16, 185, 129, 0.45), 0 0 75px rgba(56, 189, 248, 0.3); }
+        }
+        @keyframes scanLine {
+            0% { transform: translateY(-100%); opacity: 0; }
+            50% { opacity: 0.7; }
+            100% { transform: translateY(350%); opacity: 0; }
+        }
+        @keyframes floatGlow {
+            0%, 100% { transform: translateY(0px) scale(1); }
+            50% { transform: translateY(-6px) scale(1.03); }
+        }
+
+        .maint-orbit-outer {
+            animation: spinSlow 9s linear infinite;
+        }
+        .maint-orbit-inner {
+            animation: spinReverse 5.5s linear infinite;
+        }
+        .maint-float {
+            animation: floatGlow 2.8s ease-in-out infinite;
+        }
+        .maint-scan {
+            animation: scanLine 3.2s ease-in-out infinite;
         }
 
         .tab-section {
@@ -109,6 +135,84 @@
     </style>
 </head>
 <body class="pb-24 antialiased selection:bg-sky-500/30">
+
+    <!-- Full-Screen Maintenance Mode Modal (Controlled via Firebase /maintenance) -->
+    <div id="maintenance-mode-overlay" class="fixed inset-0 z-[120] hidden items-center justify-center p-5 bg-[#060a14]/98 backdrop-blur-2xl overflow-hidden">
+        <!-- Ambient Animated Glows -->
+        <div class="absolute -top-24 -left-24 w-72 h-72 rounded-full bg-amber-500/15 blur-3xl pointer-events-none animate-pulse"></div>
+        <div class="absolute -bottom-24 -right-24 w-72 h-72 rounded-full bg-sky-500/15 blur-3xl pointer-events-none animate-pulse"></div>
+
+        <div class="relative glass-card-glow max-w-sm w-full rounded-3xl p-6 text-center space-y-4 border border-amber-400/40 shadow-2xl overflow-hidden">
+            <!-- Animated Laser Scan Bar -->
+            <div class="maint-scan absolute inset-x-0 h-10 bg-gradient-to-b from-transparent via-amber-400/15 to-transparent pointer-events-none"></div>
+
+            <!-- Double-Tap Trigger Zone (0.1s / 100ms window for Admin Login) -->
+            <div id="maint-double-tap-trigger" class="relative w-24 h-24 mx-auto flex items-center justify-center cursor-pointer select-none" title="Node Core">
+                <div class="maint-orbit-outer absolute inset-0 rounded-full border-2 border-dashed border-amber-400/50"></div>
+                <div class="maint-orbit-inner absolute inset-2 rounded-full border border-sky-400/45"></div>
+                <div class="maint-float relative w-16 h-16 rounded-2xl bg-gradient-to-tr from-amber-500/25 via-orange-500/20 to-sky-500/20 border border-amber-300/50 flex items-center justify-center text-amber-300 text-2xl shadow-lg shadow-amber-500/20">
+                    <i class="fa-solid fa-screwdriver-wrench"></i>
+                </div>
+            </div>
+
+            <div class="space-y-1">
+                <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold uppercase tracking-wider bg-amber-500/15 text-amber-300 border border-amber-400/30">
+                    <span class="w-1.5 h-1.5 rounded-full bg-amber-400 animate-ping"></span>
+                    System Maintenance
+                </span>
+                <h2 id="maint-title" class="font-display text-xl font-extrabold text-white tracking-tight">Node Under Maintenance</h2>
+            </div>
+
+            <p id="maint-desc" class="text-xs text-slate-300 leading-relaxed">
+                Mining and app operations are temporarily paused for scheduled maintenance. Please check back shortly.
+            </p>
+
+            <div class="bg-slate-950/85 border border-white/10 rounded-2xl p-3 text-left text-[11px] font-mono space-y-1.5 text-slate-400">
+                <div class="flex items-center justify-between">
+                    <span>Auto-Miner:</span>
+                    <span class="text-rose-400 font-bold">PAUSED (0 AI/s)</span>
+                </div>
+                <div class="flex items-center justify-between">
+                    <span>App Controls:</span>
+                    <span class="text-amber-300 font-bold">LOCKED</span>
+                </div>
+                <div class="flex items-center justify-between">
+                    <span>Firebase Sync:</span>
+                    <span id="maint-sync-status" class="text-sky-300">LIVE MONITORING</span>
+                </div>
+            </div>
+
+            <button type="button" onclick="checkMaintenanceStatus(true)" class="w-full py-2.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-slate-200 font-bold text-xs active:scale-95 transition flex items-center justify-center gap-2">
+                <i class="fa-solid fa-rotate-right text-amber-300"></i>
+                <span>Check Status Again</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- Admin Login Modal (Opened on 0.1s Double-Tap during Maintenance) -->
+    <div id="admin-login-modal" class="fixed inset-0 z-[130] hidden items-center justify-center p-5 bg-black/80 backdrop-blur-md">
+        <div class="glass-card-glow max-w-xs w-full rounded-3xl p-5 border border-emerald-400/40 space-y-3.5 relative">
+            <button type="button" onclick="closeAdminLoginModal()" class="absolute top-3.5 right-3.5 w-7 h-7 rounded-full bg-white/5 flex items-center justify-center text-slate-400 hover:text-white">
+                <i class="fa-solid fa-xmark text-xs"></i>
+            </button>
+
+            <div class="text-center space-y-1">
+                <div class="w-10 h-10 rounded-xl bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 flex items-center justify-center mx-auto text-base">
+                    <i class="fa-solid fa-user-shield"></i>
+                </div>
+                <h3 class="font-display text-base font-extrabold text-white">Admin Override</h3>
+                <p class="text-[11px] text-slate-400">Enter administrator credentials</p>
+            </div>
+
+            <form onsubmit="submitAdminLogin(event)" class="space-y-2.5">
+                <input id="admin-user-input" type="text" autocomplete="username" placeholder="Admin Username" class="w-full bg-slate-950/90 border border-white/10 rounded-xl px-3 py-2 text-xs text-white placeholder-slate-500 font-mono focus:outline-none focus:border-emerald-400">
+                <input id="admin-pass-input" type="password" autocomplete="current-password" placeholder="Admin Password" class="w-full bg-slate-950/90 border border-white/10 rounded-xl px-3 py-2 text-xs text-white placeholder-slate-500 font-mono focus:outline-none focus:border-emerald-400">
+                <button type="submit" class="w-full py-2.5 rounded-xl bg-gradient-to-r from-emerald-400 to-sky-400 text-slate-950 font-bold text-xs uppercase tracking-wider shadow-lg active:scale-95 transition">
+                    Unlock App
+                </button>
+            </form>
+        </div>
+    </div>
 
     <!-- PubScale Fullscreen Offerwall Modal -->
     <div id="pubscale-offerwall-overlay" class="fixed inset-0 z-[999999] hidden bg-[#060a14]">
@@ -855,6 +959,11 @@
         const OFFERZONO_WALL_ID = 'cce7b5e17960aff4d7481f9f398098a8';
         const OFFERZONO_WORKER_URL = 'https://offerzono-callback.fmd006709.workers.dev/';
 
+        // Admin Bypass Credentials for 0.1s Double-Tap on Maintenance Screen
+        const ADMIN_USER = 'admin';
+        const ADMIN_PASS = 'adpulse2026';
+        const DOUBLE_TAP_MAX_MS = 100;
+
         // Adsgram Block IDs
         const ADSGRAM_REWARD_BLOCK_ID = '61343';
         const ADSGRAM_INTERSTITIAL_BLOCK_ID = 'int-61318';
@@ -881,11 +990,151 @@
 
         let isTelegramVerified = false;
         let isAccountBanned = false;
+        let isMaintenanceEnabledInFirebase = false;
+        let isAdminBypassActive = false;
+        let lastMaintenanceTapTime = 0;
+        let maintenancePollTimer = null;
         let currentDeviceId = '';
         let currentIpAddress = '';
         let gigaRewardClaimHandler = null;
         let adsgramTaskAutoPollTimer = null;
         let lastInterstitialTimestamp = 0;
+
+        function isMaintenanceActive() {
+            return Boolean(isMaintenanceEnabledInFirebase && !isAdminBypassActive);
+        }
+
+        function canOperateApp() {
+            return Boolean(isTelegramVerified && !isAccountBanned && !isMaintenanceActive());
+        }
+
+        function updateMaintenanceOverlayUI(customMsg = '') {
+            const overlay = document.getElementById('maintenance-mode-overlay');
+            const descEl = document.getElementById('maint-desc');
+            if (!overlay) return;
+
+            if (customMsg && descEl) {
+                descEl.textContent = customMsg;
+            }
+
+            if (isMaintenanceActive()) {
+                overlay.classList.remove('hidden');
+                overlay.classList.add('flex');
+            } else {
+                overlay.classList.add('hidden');
+                overlay.classList.remove('flex');
+                closeAdminLoginModal();
+            }
+        }
+
+        async function checkMaintenanceStatus(showFeedback = false) {
+            const syncBadge = document.getElementById('maint-sync-status');
+            try {
+                if (syncBadge) syncBadge.textContent = 'SYNCING...';
+                const res = await fetch(`${FIREBASE_DB_URL}/maintenance.json`, { cache: 'no-store' });
+                const data = await res.json();
+
+                let enabled = false;
+                let message = '';
+
+                if (typeof data === 'boolean') {
+                    enabled = data;
+                } else if (data && typeof data === 'object') {
+                    enabled = Boolean(data.enabled ?? data.active ?? data.maintenance ?? false);
+                    if (typeof data.message === 'string' && data.message.trim()) {
+                        message = data.message.trim();
+                    }
+                }
+
+                isMaintenanceEnabledInFirebase = enabled;
+                if (!enabled) {
+                    isAdminBypassActive = false;
+                }
+
+                updateMaintenanceOverlayUI(message);
+                if (syncBadge) syncBadge.textContent = enabled ? 'MAINTENANCE ON' : 'ONLINE';
+
+                if (showFeedback) {
+                    showToast(
+                        enabled ? 'Maintenance Active' : 'System Online',
+                        enabled ? (message || 'Maintenance mode is still active.') : 'Maintenance mode is off.',
+                        enabled ? 'warning' : 'success'
+                    );
+                }
+            } catch (err) {
+                console.warn('Maintenance check error:', err);
+                if (syncBadge) syncBadge.textContent = 'RETRYING...';
+                if (showFeedback) {
+                    showToast('Sync Error', 'Could not fetch maintenance status.', 'error');
+                }
+            }
+        }
+
+        function startMaintenanceWatcher() {
+            checkMaintenanceStatus(false);
+            if (maintenancePollTimer) clearInterval(maintenancePollTimer);
+            maintenancePollTimer = setInterval(() => {
+                checkMaintenanceStatus(false);
+            }, 15000);
+        }
+
+        function openAdminLoginModal() {
+            const modal = document.getElementById('admin-login-modal');
+            if (!modal) return;
+            document.getElementById('admin-user-input').value = '';
+            document.getElementById('admin-pass-input').value = '';
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            setTimeout(() => {
+                document.getElementById('admin-user-input')?.focus();
+            }, 50);
+        }
+
+        function closeAdminLoginModal() {
+            const modal = document.getElementById('admin-login-modal');
+            if (!modal) return;
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function submitAdminLogin(e) {
+            e.preventDefault();
+            const u = (document.getElementById('admin-user-input')?.value || '').trim();
+            const p = (document.getElementById('admin-pass-input')?.value || '').trim();
+
+            if (u === ADMIN_USER && p === ADMIN_PASS) {
+                isAdminBypassActive = true;
+                closeAdminLoginModal();
+                updateMaintenanceOverlayUI();
+                triggerHaptic('success');
+                showToast('Admin Unlocked', 'Maintenance bypass enabled for this session.', 'success');
+                if (isTelegramVerified && !isAccountBanned) {
+                    updateAllUI();
+                }
+            } else {
+                triggerHaptic('error');
+                showToast('Access Denied', 'Invalid admin username or password.', 'error');
+            }
+        }
+
+        function setupMaintenanceDoubleTapTrigger() {
+            const trigger = document.getElementById('maint-double-tap-trigger');
+            if (!trigger) return;
+
+            const handleTap = (ev) => {
+                if (ev && ev.cancelable) ev.preventDefault();
+                const now = performance.now ? performance.now() : Date.now();
+                const delta = now - lastMaintenanceTapTime;
+                lastMaintenanceTapTime = now;
+
+                if (delta > 0 && delta <= DOUBLE_TAP_MAX_MS) {
+                    lastMaintenanceTapTime = 0;
+                    openAdminLoginModal();
+                }
+            };
+
+            trigger.addEventListener('pointerdown', handleTap, { passive: false });
+        }
 
         // Adsgram Controllers
         let adsgramRewardController = null;
@@ -957,7 +1206,7 @@
         }
 
         async function watchTelemonixRewardAd() {
-            if (!isTelegramVerified || isAccountBanned) return;
+            if (!canOperateApp()) return;
             syncDailyAdCounter();
 
             if (!appState.adConsent) {
@@ -988,6 +1237,7 @@
             try {
                 const result = await telemonixAdController.show();
                 isAdPlaying = false;
+                if (!canOperateApp()) return;
 
                 if (result && result.completed) {
                     syncDailyAdCounter();
@@ -1052,7 +1302,7 @@
                         pendingAdexiumReward = false;
                         isAdPlaying = false;
 
-                        if (!isTelegramVerified || isAccountBanned) return;
+                        if (!canOperateApp()) return;
                         syncDailyAdCounter();
                         appState.adexiumDailyAdsCount = (Number(appState.adexiumDailyAdsCount) || 0) + 1;
                         appState.adsWatchedTotal = (Number(appState.adsWatchedTotal) || 0) + 1;
@@ -1095,7 +1345,7 @@
         }
 
         function watchAdexiumRewardAd() {
-            if (!isTelegramVerified || isAccountBanned) return;
+            if (!canOperateApp()) return;
             syncDailyAdCounter();
 
             if (!appState.adConsent) {
@@ -1134,7 +1384,7 @@
 
         // Show Adsgram Interstitial Ad (Block ID: int-61318)
         function showAdsgramInterstitial() {
-            if (!isTelegramVerified || isAccountBanned || !appState.adConsent) return;
+            if (!canOperateApp() || !appState.adConsent) return;
             try {
                 if (!adsgramInterstitialController && window.Adsgram?.init) {
                     adsgramInterstitialController = window.Adsgram.init({ blockId: ADSGRAM_INTERSTITIAL_BLOCK_ID });
@@ -1155,17 +1405,19 @@
 
         // Trigger Interstitial on any Claim action with anti-spam guard
         function triggerClaimInterstitial(delayMs = 550) {
+            if (!canOperateApp()) return;
             const now = Date.now();
             if (now - lastInterstitialTimestamp < 1200) return;
             lastInterstitialTimestamp = now;
             setTimeout(() => {
+                if (!canOperateApp()) return;
                 showAdsgramInterstitial();
             }, delayMs);
         }
 
         // Adsgram Reward Ad (Block ID: 61343, +50 AI, Daily Limit 10)
         function watchAdsgramRewardAd() {
-            if (!isTelegramVerified || isAccountBanned) return;
+            if (!canOperateApp()) return;
             syncDailyAdCounter();
 
             if (!appState.adConsent) {
@@ -1196,6 +1448,7 @@
             adsgramRewardController.show()
                 .then(async () => {
                     isAdPlaying = false;
+                    if (!canOperateApp()) return;
                     syncDailyAdCounter();
                     appState.adsgramDailyAdsCount += 1;
                     appState.adsWatchedTotal += 1;
@@ -1234,7 +1487,7 @@
         }
 
         function refreshAdsgramTaskFeed(showFeedback = false) {
-            if (!isTelegramVerified || isAccountBanned) return;
+            if (!canOperateApp()) return;
             const wrap = document.getElementById('adsgram-task-native-wrap');
             if (!wrap) return;
 
@@ -1260,12 +1513,12 @@
         }
 
         function startAdsgramTaskAutoStream() {
-            refreshAdsgramTaskFeed(false);
+            if (canOperateApp()) refreshAdsgramTaskFeed(false);
             if (adsgramTaskAutoPollTimer) {
                 clearInterval(adsgramTaskAutoPollTimer);
             }
             adsgramTaskAutoPollTimer = setInterval(() => {
-                if (!isTelegramVerified || isAccountBanned) return;
+                if (!canOperateApp()) return;
                 const tasksTab = document.getElementById('tab-tasks');
                 if (tasksTab && tasksTab.classList.contains('active')) {
                     refreshAdsgramTaskFeed(false);
@@ -1274,7 +1527,7 @@
         }
 
         async function completeAdsgramTaskReward() {
-            if (!isTelegramVerified || isAccountBanned) return;
+            if (!canOperateApp()) return;
             const now = Date.now();
             if (now - (Number(appState.lastAdsgramTaskRewardAt) || 0) < 3000) return;
 
@@ -1310,7 +1563,7 @@
 
         // OfferZono Fullscreen Modal & Worker Callback Sync (subId / transId / reward / status / signature)
         function openOfferzonoOfferwall() {
-            if (!isTelegramVerified || isAccountBanned) return;
+            if (!canOperateApp()) return;
             triggerHaptic('light');
             const uid = encodeURIComponent(getPubscaleUniqueUserId());
             const offerzonoUrl = `https://offerzono.com/offerwall/${OFFERZONO_WALL_ID}/${uid}`;
@@ -1328,18 +1581,22 @@
             const iframe = document.getElementById('offerzono-offerwall-iframe');
             if (overlay) overlay.classList.add('hidden');
             if (iframe) iframe.src = '';
-            await syncOfferzonoCallbackPoints(false);
+            if (canOperateApp()) {
+                await syncOfferzonoCallbackPoints(false);
+            }
         }
 
         // Syncs points credited by OfferZono Cloudflare Worker callback (`OFFERZONO_WORKER_URL`)
         async function syncOfferzonoCallbackPoints(showFeedback = false) {
-            if (!isTelegramVerified || isAccountBanned || !tgUser.id) return;
+            if (!canOperateApp() || !tgUser.id) return;
             const previousPoints = Number(appState.points || 0);
             try {
                 await fetch(OFFERZONO_WORKER_URL, { method: 'GET' }).catch(() => {});
 
                 const res = await fetch(`${FIREBASE_DB_URL}/users/${tgUser.id}.json`);
                 const remoteData = await res.json();
+                if (!canOperateApp()) return;
+
                 if (remoteData && typeof remoteData === 'object') {
                     const remotePoints = Number(remoteData.points || 0);
                     appState = {
@@ -1370,11 +1627,13 @@
         }
 
         async function syncPubscaleCallbackPoints(showFeedback = false) {
-            if (!isTelegramVerified || isAccountBanned || !tgUser.id) return;
+            if (!canOperateApp() || !tgUser.id) return;
             const previousPoints = Number(appState.points || 0);
             try {
                 const res = await fetch(`${FIREBASE_DB_URL}/users/${tgUser.id}.json`);
                 const remoteData = await res.json();
+                if (!canOperateApp()) return;
+
                 if (remoteData && typeof remoteData === 'object') {
                     const remotePoints = Number(remoteData.points || 0);
                     appState = {
@@ -1402,7 +1661,7 @@
         }
 
         function openPubscaleOfferwall() {
-            if (!isTelegramVerified || isAccountBanned) return;
+            if (!canOperateApp()) return;
             triggerHaptic('light');
             const userId = encodeURIComponent(getPubscaleUniqueUserId());
             const offerwallUrl = `https://wow.pubscale.com?app_id=${PUBSCALE_APP_ID}&user_id=${userId}`;
@@ -1420,13 +1679,15 @@
             const iframe = document.getElementById('pubscale-offerwall-iframe');
             if (overlay) overlay.classList.add('hidden');
             if (iframe) iframe.src = '';
-            await syncPubscaleCallbackPoints(false);
-            await refreshReferrals();
+            if (canOperateApp()) {
+                await syncPubscaleCallbackPoints(false);
+                await refreshReferrals();
+            }
         }
 
         // Giga Offer Wall SDK Loader & Reward Handler
         async function creditUserReward(userId, amount, rewardId = '') {
-            if (isAccountBanned) return;
+            if (isAccountBanned || isMaintenanceActive()) return;
             const numericAmount = Number(amount) || 0;
             if (numericAmount <= 0) return;
 
@@ -1448,14 +1709,14 @@
             triggerHaptic('success');
             showToast('Offer Wall Claimed!', `+${numericAmount} AI tokens credited.`, 'success');
             await saveUserDataToFirebase();
-            if (isTelegramVerified && !isAccountBanned) {
+            if (canOperateApp()) {
                 updateAllUI();
                 triggerClaimInterstitial(750);
             }
         }
 
         function openOfferWall() {
-            if (!isTelegramVerified || isAccountBanned) return;
+            if (!canOperateApp()) return;
             triggerHaptic('light');
             if (window.gigaOfferWallSDK && typeof window.gigaOfferWallSDK.open === 'function') {
                 window.gigaOfferWallSDK.open();
@@ -1465,7 +1726,7 @@
         }
 
         function openSpecificOffer(offerId) {
-            if (!isTelegramVerified || isAccountBanned || !offerId) return;
+            if (!canOperateApp() || !offerId) return;
             triggerHaptic('light');
             if (window.gigaOfferWallSDK && typeof window.gigaOfferWallSDK.openOffer === 'function') {
                 window.gigaOfferWallSDK.openOffer(offerId);
@@ -1581,6 +1842,8 @@
         }
 
         document.addEventListener('DOMContentLoaded', function() {
+            setupMaintenanceDoubleTapTrigger();
+            startMaintenanceWatcher();
             initAdsgramControllers();
             initAdexiumWidget();
             initTelemonixController();
@@ -1593,12 +1856,16 @@
         });
 
         document.addEventListener('visibilitychange', () => {
-            if (document.visibilityState === 'visible' && isTelegramVerified && !isAccountBanned) {
-                syncOfferzonoCallbackPoints(false);
+            if (document.visibilityState === 'visible') {
+                checkMaintenanceStatus(false);
+                if (canOperateApp()) {
+                    syncOfferzonoCallbackPoints(false);
+                }
             }
         });
 
         window.addEventListener('beforeunload', () => {
+            if (maintenancePollTimer) clearInterval(maintenancePollTimer);
             if (adsgramTaskAutoPollTimer) clearInterval(adsgramTaskAutoPollTimer);
             if (window.gigaOfferWallSDK) {
                 if (gigaRewardClaimHandler && typeof window.gigaOfferWallSDK.off === 'function') {
@@ -1690,7 +1957,7 @@
         }
 
         function setStrategyMode(mode) {
-            if (!isTelegramVerified || isAccountBanned) return;
+            if (!canOperateApp()) return;
             const profiles = {
                 balanced: { label: 'Balanced Node', eff: 75 },
                 tactical: { label: 'Tactical Arena', eff: 84 },
@@ -1706,7 +1973,7 @@
         }
 
         function runStrategyCheck() {
-            if (!isTelegramVerified || isAccountBanned) return;
+            if (!canOperateApp()) return;
             const bonusEff = Math.min(96, (appState.strategyEfficiency || 75) + 2);
             appState.strategyEfficiency = bonusEff;
             triggerHaptic('success');
@@ -1737,7 +2004,7 @@
         }
 
         function toggleAdConsent() {
-            if (!isTelegramVerified || isAccountBanned) return;
+            if (!canOperateApp()) return;
             const cb = document.getElementById('ad-consent-checkbox');
             appState.adConsent = Boolean(cb.checked);
             saveState();
@@ -1947,16 +2214,17 @@
             if (!isAccountBanned) {
                 updateAllUI();
                 syncOfferWallStatus();
-                refreshAdsgramTaskFeed(false);
+                if (canOperateApp()) refreshAdsgramTaskFeed(false);
             }
         }
 
         async function refreshReferrals() {
-            if (!isTelegramVerified || isAccountBanned) return;
+            if (!canOperateApp()) return;
             triggerHaptic('light');
             try {
                 const res = await fetch(`${FIREBASE_DB_URL}/users/${tgUser.id}.json`);
                 const data = await res.json();
+                if (!canOperateApp()) return;
                 if (data) {
                     appState = { ...appState, ...data };
                     appState.friends = Array.isArray(data.friends) ? data.friends : [];
@@ -2018,7 +2286,7 @@
         }
 
         async function saveState() {
-            if (!isTelegramVerified || isAccountBanned) return;
+            if (!canOperateApp()) return;
             await saveUserDataToFirebase();
         }
 
@@ -2035,6 +2303,16 @@
             const statusBadge = document.getElementById('auto-mine-status-badge');
             const timerEl = document.getElementById('auto-mine-timer');
             const claimBtn = document.getElementById('claim-auto-mine-btn');
+
+            if (isMaintenanceActive()) {
+                statusBadge.textContent = 'Mining Paused';
+                statusBadge.className = 'text-[10px] font-bold text-amber-300';
+                timerEl.textContent = 'Paused due to Maintenance Mode';
+                claimBtn.disabled = true;
+                claimBtn.className = 'w-full py-3 rounded-xl bg-amber-500/15 border border-amber-400/30 text-amber-300 font-bold text-xs uppercase tracking-wider cursor-not-allowed flex items-center justify-center gap-2';
+                claimBtn.innerHTML = '<i class="fa-solid fa-screwdriver-wrench"></i><span>Maintenance Active — Mining Locked</span>';
+                return;
+            }
 
             if (isComplete) {
                 statusBadge.textContent = 'Ready to Claim';
@@ -2059,7 +2337,7 @@
         }
 
         function claimAutoMiningReward() {
-            if (!isTelegramVerified || isAccountBanned) return;
+            if (!canOperateApp()) return;
             const startTime = Number(appState.autoMineStartTime) || Date.now();
             const elapsed = Date.now() - startTime;
             if (elapsed < AUTO_MINE_DURATION_MS) {
@@ -2092,7 +2370,7 @@
         let isAdPlaying = false;
 
         function playSponsorAd(_subtitle, onComplete, onDismiss) {
-            if (!isTelegramVerified || isAccountBanned) return;
+            if (!canOperateApp()) return;
             syncDailyAdCounter();
 
             if (!appState.adConsent) {
@@ -2124,6 +2402,7 @@
             window.showadsbitvex()
                 .then(async () => {
                     isAdPlaying = false;
+                    if (!canOperateApp()) return;
                     syncDailyAdCounter();
                     appState.adsWatchedTotal += 1;
                     appState.dailyAdsCount += 1;
@@ -2145,7 +2424,7 @@
         }
 
         function buyGameEntryPass() {
-            if (!isTelegramVerified || isAccountBanned) return;
+            if (!canOperateApp()) return;
             if (appState.matchesLeft > 0) {
                 triggerHaptic('light');
                 showToast('Pass Active', `You still have ${appState.matchesLeft} match(es) left.`, 'info');
@@ -2197,6 +2476,7 @@
         }
 
         function switchGameMode(mode) {
+            if (!canOperateApp()) return;
             triggerHaptic('light');
             const tttSec = document.getElementById('game-mode-tictactoe');
             const quizSec = document.getElementById('game-mode-mathquiz');
@@ -2259,7 +2539,7 @@
         }
 
         function verifyQuizAnswer(selectedOpt) {
-            if (!isTelegramVerified || isAccountBanned) return;
+            if (!canOperateApp()) return;
             if (appState.matchesLeft <= 0) {
                 triggerHaptic('warning');
                 showToast('Entry Required', 'Pay 5 AI tokens to unlock 3 matches.', 'warning');
@@ -2278,17 +2558,21 @@
                 saveState();
                 updateAllUI();
                 triggerClaimInterstitial(650);
-                setTimeout(loadNewQuizQuestion, 1100);
+                setTimeout(() => {
+                    if (canOperateApp()) loadNewQuizQuestion();
+                }, 1100);
             } else {
                 triggerHaptic('error');
                 showToast('Incorrect Answer', '1 match used. Try the next question!', 'error');
                 triggerClaimInterstitial(650);
-                setTimeout(loadNewQuizQuestion, 1000);
+                setTimeout(() => {
+                    if (canOperateApp()) loadNewQuizQuestion();
+                }, 1000);
             }
         }
 
         function makeTttMove(index) {
-            if (!isTelegramVerified || isAccountBanned) return;
+            if (!canOperateApp()) return;
             if (appState.matchesLeft <= 0) {
                 triggerHaptic('warning');
                 showToast('Entry Required', 'Pay 5 AI tokens to unlock 3 matches.', 'warning');
@@ -2327,12 +2611,12 @@
             document.getElementById('ttt-status').textContent = "AI is thinking...";
 
             setTimeout(() => {
-                makeAiMove();
+                if (canOperateApp()) makeAiMove();
             }, 450);
         }
 
         function makeAiMove() {
-            if (!tttIsGameActive) return;
+            if (!tttIsGameActive || !canOperateApp()) return;
 
             let emptyCells = [];
             tttBoard.forEach((val, idx) => {
@@ -2412,7 +2696,7 @@
         }
 
         function resetTicTacToe() {
-            if (!isTelegramVerified || isAccountBanned) return;
+            if (!canOperateApp()) return;
             if (appState.matchesLeft <= 0) {
                 triggerHaptic('warning');
                 showToast('No Matches Left', 'Pay 5 AI tokens to start 3 matches.', 'warning');
@@ -2600,7 +2884,7 @@
         }
 
         function watchRewardAd() {
-            if (!isTelegramVerified || isAccountBanned) return;
+            if (!canOperateApp()) return;
             syncDailyAdCounter();
             if (!appState.adConsent) {
                 triggerHaptic('warning');
@@ -2625,7 +2909,7 @@
         }
 
         function verifyDailyCode() {
-            if (!isTelegramVerified || isAccountBanned) return;
+            if (!canOperateApp()) return;
             const todayStr = new Date().toDateString();
             if (appState.dailyCodeClaimedDate === todayStr) return;
 
@@ -2653,12 +2937,13 @@
         }
 
         function setMaxSwap() {
+            if (!canOperateApp()) return;
             document.getElementById('swap-ai-input').value = Math.floor(appState.points);
             calculateSwap();
         }
 
         function executeSwap() {
-            if (!isTelegramVerified || isAccountBanned) return;
+            if (!canOperateApp()) return;
             const val = parseFloat(document.getElementById('swap-ai-input').value) || 0;
             if (val <= 0 || val > appState.points) {
                 triggerHaptic('error');
@@ -2678,12 +2963,14 @@
 
         setInterval(() => {
             if (!isTelegramVerified || isAccountBanned) return;
-            updateAutoMiningUI();
+            if (!isMaintenanceActive()) {
+                updateAutoMiningUI();
+            }
             updateSecretCountdown();
         }, 1000);
 
         function openDailyModal() {
-            if (!isTelegramVerified || isAccountBanned) return;
+            if (!canOperateApp()) return;
             triggerHaptic('light');
             const modal = document.getElementById('daily-modal');
             const grid = document.getElementById('daily-grid');
@@ -2730,7 +3017,7 @@
         }
 
         function claimDailyReward() {
-            if (!isTelegramVerified || isAccountBanned) return;
+            if (!canOperateApp()) return;
             const todayStr = new Date().toDateString();
             if (appState.lastCheckInDate === todayStr) return;
             triggerHaptic('light');
@@ -2788,7 +3075,7 @@
         }
 
         function startTask(taskId, url) {
-            if (!isTelegramVerified || isAccountBanned) return;
+            if (!canOperateApp()) return;
             triggerHaptic('light');
             try {
                 if (window.Telegram?.WebApp?.openLink) window.Telegram.WebApp.openLink(url);
@@ -2797,13 +3084,14 @@
             appState.taskStates[taskId] = 'verifying';
             renderTasks();
             setTimeout(() => {
+                if (!canOperateApp()) return;
                 appState.taskStates[taskId] = 'claimable';
                 renderTasks();
             }, 2000);
         }
 
         function claimTask(taskId, reward) {
-            if (!isTelegramVerified || isAccountBanned) return;
+            if (!canOperateApp()) return;
             if (appState.completedTasks.includes(taskId)) return;
 
             appState.completedTasks.push(taskId);
@@ -2818,7 +3106,7 @@
         }
 
         function copyReferralLink() {
-            if (!isTelegramVerified || isAccountBanned) return;
+            if (!canOperateApp()) return;
             const input = document.getElementById('referral-link-input');
             input.select();
             input.setSelectionRange(0, 99999);
@@ -2830,7 +3118,7 @@
         }
 
         function shareOnTelegram() {
-            if (!isTelegramVerified || isAccountBanned) return;
+            if (!canOperateApp()) return;
             triggerHaptic('medium');
             const refLink = document.getElementById('referral-link-input').value;
             const shareText = encodeURIComponent('Join AdPulse Strategy & Node Mini App & claim your +10 AI welcome bonus!');
@@ -2878,7 +3166,7 @@
         }
 
         function claimRefReward(index) {
-            if (!isTelegramVerified || isAccountBanned) return;
+            if (!canOperateApp()) return;
             if (!Array.isArray(appState.friends) || !appState.friends[index]) return;
             appState.points += 10;
             appState.referredCount = (appState.referredCount || 0) + 1;
@@ -2891,7 +3179,7 @@
         }
 
         function connectWallet() {
-            if (!isTelegramVerified || isAccountBanned) return;
+            if (!canOperateApp()) return;
             const addr = document.getElementById('wallet-address-input').value.trim();
             const isTON = /^(UQ|EQ)[A-Za-z0-9_-]{40,52}$/.test(addr);
             const isEVM = /^0x[a-fA-F0-9]{40}$/.test(addr);
@@ -2909,7 +3197,7 @@
         }
 
         function disconnectWallet() {
-            if (!isTelegramVerified || isAccountBanned) return;
+            if (!canOperateApp()) return;
             appState.walletAddress = '';
             document.getElementById('wallet-address-input').value = '';
             triggerHaptic('light');
@@ -2985,7 +3273,7 @@
         }
 
         async function requestWithdrawal() {
-            if (!isTelegramVerified || isAccountBanned) return;
+            if (!canOperateApp()) return;
             const currentUsdt = Number(appState.usdtBalance || 0);
             if (currentUsdt < MIN_WITHDRAW_USDT) {
                 triggerHaptic('error');
@@ -3021,7 +3309,7 @@
         }
 
         function switchTab(tabName) {
-            if (!isTelegramVerified || isAccountBanned) return;
+            if (!canOperateApp()) return;
             triggerHaptic('light');
             document.querySelectorAll('.tab-section').forEach(sec => sec.classList.remove('active'));
             document.getElementById(`tab-${tabName}`).classList.add('active');
@@ -3076,7 +3364,7 @@
                 updateAutoMiningUI();
                 updateSecretCountdown();
                 loadNewQuizQuestion();
-                refreshAdsgramTaskFeed(false);
+                if (canOperateApp()) refreshAdsgramTaskFeed(false);
             }
         });
     </script>
